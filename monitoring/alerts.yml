@@ -1,0 +1,30 @@
+groups:
+  - name: sre-job-alerts
+    rules:
+
+      - alert: HighFailureRate
+        expr: rate(jobs_failed_total[2m]) / rate(jobs_processed_total[2m]) > 0.2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High job failure rate"
+          description: "More than 20% jobs are failing"
+
+      - alert: NoProcessing
+        expr: rate(jobs_processed_total[2m]) == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No jobs being processed"
+          description: "Worker may be down"
+
+      - alert: HighTraffic
+        expr: rate(api_requests_total[1m]) > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API traffic"
+          description: "System under heavy load"

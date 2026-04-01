@@ -1,0 +1,102 @@
+version: "3.9"
+
+services:
+
+  # ----------------------
+  # REDIS
+  # ----------------------
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  # ----------------------
+  # POSTGRES PRIMARY
+  # ----------------------
+  postgres-primary:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: jobs
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  # ----------------------
+  # POSTGRES REPLICA
+  # ----------------------
+  postgres-replica:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: jobs
+    ports:
+      - "5433:5432"
+    depends_on:
+      - postgres-primary
+
+  # ----------------------
+  # API
+  # ----------------------
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+      - postgres-primary
+
+  # ----------------------
+  # WORKER
+  # ----------------------
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    depends_on:
+      - redis
+      - postgres-primary
+
+  # 🔥 NEW — POSTGRES EXPORTER
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://user:password@postgres-primary:5432/jobs?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      - postgres-primary
+
+  prometheus:
+    image: prom/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml
+    depends_on:
+      - postgres-exporter
+
+  # ----------------------
+  # GRAFANA (SAFE MODE)
+  # ----------------------
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3001:3000"   # 🔥 changed port (no conflict)
+    volumes:
+      - grafana-data:/var/lib/grafana   # 🔥 dashboards safe
+    depends_on:
+      - prometheus
+
+# ----------------------
+# VOLUMES (ONLY ONE BLOCK)
+# ----------------------
+volumes:
+  postgres-data:
+  grafana-data:
